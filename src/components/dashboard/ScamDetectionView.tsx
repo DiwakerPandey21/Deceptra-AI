@@ -27,6 +27,7 @@ export const ScamDetectionView: React.FC = () => {
   const [currentResult, setCurrentResult] = useState<ScamAnalysisResult>(SAMPLE_SCAM_PRESETS['sms-bank-alert']);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [cloudSavedBadge, setCloudSavedBadge] = useState<string | null>(null);
+  const [engineBadge, setEngineBadge] = useState<string | null>(null);
 
   useEffect(() => {
     const requestedCaseId = searchParams.get('case');
@@ -48,6 +49,7 @@ export const ScamDetectionView: React.FC = () => {
   const handleChannelSwitch = (channel: 'sms' | 'email' | 'chat' | 'url') => {
     setActiveChannel(channel);
     setCloudSavedBadge(null);
+    setEngineBadge(null);
     let preset: ScamAnalysisResult;
     if (channel === 'sms') preset = SAMPLE_SCAM_PRESETS['sms-bank-alert'];
     else if (channel === 'email') preset = SAMPLE_SCAM_PRESETS['email-ceo-wire'];
@@ -60,7 +62,7 @@ export const ScamDetectionView: React.FC = () => {
 
   const handleRunAnalysis = async () => {
     setIsAnalyzing(true);
-    const { result, fromLiveApi } = await analyzeScamPayload(activeChannel, inputText);
+    const { result, fromLiveApi, engineSource } = await analyzeScamPayload(activeChannel, inputText);
     let syncedCloud = false;
     if (user?.id) {
       const saved = await saveScamScanSubmission({
@@ -73,13 +75,20 @@ export const ScamDetectionView: React.FC = () => {
       setCloudSavedBadge(saved.cloudSynced ? 'SUPABASE VAULT SYNCED' : 'ACCOUNT CACHE SAVED');
       setSearchParams({ case: saved.savedCase.id }, { replace: true });
     }
+    const sourceLabel =
+      engineSource === 'python_ml'
+        ? 'PYTHON ML + THREAT FEEDS'
+        : engineSource === 'supabase_edge'
+        ? 'SUPABASE EDGE ENGINE'
+        : 'DEMO PRESET';
     setTimeout(() => {
       setIsAnalyzing(false);
       setCurrentResult(result);
+      setEngineBadge(sourceLabel);
       showToast(
         syncedCloud
-          ? `${fromLiveApi ? 'Live NLP scan' : 'Threat scan'} saved to Supabase Database.`
-          : 'Linguistic & domain coercion scan completed & archived.',
+          ? `${fromLiveApi ? `${sourceLabel} scan` : 'Threat scan'} saved to Supabase Database.`
+          : `${sourceLabel} scan completed & archived.`,
         'success'
       );
     }, 350);
@@ -192,6 +201,11 @@ export const ScamDetectionView: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2.5 mb-2">
                   <MetricBadge label={currentResult.riskLevel} riskLevel={currentResult.riskLevel} size="sm" pulse={true} />
                   <span className="text-xs font-mono text-[#6E716A]">AUDIT ID: {currentResult.id}</span>
+                  {engineBadge && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] bg-[#141513] text-[#D4FA37] border border-[#141513]">
+                      <span>{engineBadge}</span>
+                    </span>
+                  )}
                   {cloudSavedBadge && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] bg-[#D4FA37] text-[#141513] border border-[#141513]">
                       <Database className="w-3 h-3" />
@@ -199,16 +213,48 @@ export const ScamDetectionView: React.FC = () => {
                     </span>
                   )}
                 </div>
-                <h3 className="font-editorial text-2xl sm:text-3xl font-bold text-[#DC2626]">
+                <h3
+                  className={`font-editorial text-2xl sm:text-3xl font-bold ${
+                    currentResult.riskLevel === 'low'
+                      ? 'text-[#16A34A]'
+                      : currentResult.riskLevel === 'moderate'
+                      ? 'text-[#B45309]'
+                      : 'text-[#DC2626]'
+                  }`}
+                >
                   {currentResult.verdict}
                 </h3>
               </div>
 
-              <div className="p-3.5 rounded-[4px] bg-[#FEE2E2] border border-[#FCA5A5] text-center min-w-[165px] shrink-0">
-                <span className="text-[10px] font-mono text-[#991B1B] uppercase font-bold block mb-1">
+              <div
+                className={`p-3.5 rounded-[4px] border text-center min-w-[165px] shrink-0 ${
+                  currentResult.riskLevel === 'low'
+                    ? 'bg-[#DCFCE7] border-[#86EFAC]'
+                    : currentResult.riskLevel === 'moderate'
+                    ? 'bg-[#FEF3C7] border-[#FCD34D]'
+                    : 'bg-[#FEE2E2] border-[#FCA5A5]'
+                }`}
+              >
+                <span
+                  className={`text-[10px] font-mono uppercase font-bold block mb-1 ${
+                    currentResult.riskLevel === 'low'
+                      ? 'text-[#166534]'
+                      : currentResult.riskLevel === 'moderate'
+                      ? 'text-[#92400E]'
+                      : 'text-[#991B1B]'
+                  }`}
+                >
                   Threat Risk Score
                 </span>
-                <span className="font-editorial text-3xl font-bold text-[#991B1B] whitespace-nowrap">
+                <span
+                  className={`font-editorial text-3xl font-bold whitespace-nowrap ${
+                    currentResult.riskLevel === 'low'
+                      ? 'text-[#166534]'
+                      : currentResult.riskLevel === 'moderate'
+                      ? 'text-[#92400E]'
+                      : 'text-[#991B1B]'
+                  }`}
+                >
                   {currentResult.riskScore} / 100
                 </span>
               </div>
@@ -219,15 +265,25 @@ export const ScamDetectionView: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono pt-2">
                 <div className="p-3 rounded-[4px] bg-[#F7F7F4] border border-[#D4D6D0]">
                   <span className="text-[#5C5F58] text-[10px] block mb-1">IMPERSONATION TARGET:</span>
-                  <span className="text-[#141513] font-bold">{currentResult.impersonationTarget || 'Generic'}</span>
+                  <span className="text-[#141513] font-bold">{currentResult.impersonationTarget || 'Generic / Lexical'}</span>
                 </div>
                 <div className="p-3 rounded-[4px] bg-[#F7F7F4] border border-[#D4D6D0]">
                   <span className="text-[#5C5F58] text-[10px] block mb-1">URGENCY PRESSURE:</span>
-                  <span className="text-[#DC2626] font-bold">{currentResult.urgencyLevel}</span>
+                  <span
+                    className={`font-bold ${
+                      currentResult.urgencyLevel === 'Normal'
+                        ? 'text-[#16A34A]'
+                        : currentResult.urgencyLevel === 'Elevated'
+                        ? 'text-[#B45309]'
+                        : 'text-[#DC2626]'
+                    }`}
+                  >
+                    {currentResult.urgencyLevel}
+                  </span>
                 </div>
                 <div className="p-3 rounded-[4px] bg-[#D4FA37] border border-[#141513]">
                   <span className="text-[#141513] text-[10px] block mb-1">DETECTED TACTICS:</span>
-                  <span className="text-[#141513] font-bold">{currentResult.detectedTriggers.length} Cognitive Flags</span>
+                  <span className="text-[#141513] font-bold">{currentResult.detectedTriggers.length} Signal Flag(s)</span>
                 </div>
               </div>
             </div>
@@ -240,19 +296,45 @@ export const ScamDetectionView: React.FC = () => {
                 <div className="p-4 rounded-[4px] bg-[#F7F7F4] border border-[#141513] grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs font-mono">
                   <div>
                     <span className="text-[#5C5F58] text-[10px] block">DOMAIN:</span>
-                    <span className="text-[#DC2626] font-bold">{currentResult.domainAnalysis.domain}</span>
+                    <span
+                      className={`font-bold break-all ${
+                        currentResult.riskLevel === 'low' ? 'text-[#16A34A]' : 'text-[#DC2626]'
+                      }`}
+                    >
+                      {currentResult.domainAnalysis.domain}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-[#5C5F58] text-[10px] block">DOMAIN AGE:</span>
-                    <span className="text-[#DC2626] font-bold">{currentResult.domainAnalysis.registeredDaysAgo} Days Old</span>
+                    <span className="text-[#5C5F58] text-[10px] block">
+                      {currentResult.domainAnalysis.registeredDaysAgo != null ? 'DOMAIN AGE:' : 'TRANSPORT / SSL:'}
+                    </span>
+                    <span className="text-[#141513] font-bold">
+                      {currentResult.domainAnalysis.registeredDaysAgo != null
+                        ? `${currentResult.domainAnalysis.registeredDaysAgo} Days Old`
+                        : currentResult.domainAnalysis.sslStatus || 'Inspected'}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-[#5C5F58] text-[10px] block">SPOOFED BRAND:</span>
-                    <span className="text-[#141513] font-bold">{currentResult.domainAnalysis.typosquattingTarget}</span>
+                    <span className="text-[#5C5F58] text-[10px] block">
+                      {currentResult.domainAnalysis.typosquattingTarget ? 'SPOOFED BRAND:' : 'DETECTION ENGINE:'}
+                    </span>
+                    <span className="text-[#141513] font-bold">
+                      {currentResult.domainAnalysis.typosquattingTarget || 'XGBoost + VirusTotal / URLhaus'}
+                    </span>
                   </div>
                   <div>
                     <span className="text-[#5C5F58] text-[10px] block">REPUTATION:</span>
-                    <span className="text-[#DC2626] font-bold">{currentResult.domainAnalysis.reputationScore} / 100</span>
+                    <span
+                      className={`font-bold ${
+                        (currentResult.domainAnalysis.reputationScore ?? 0) >= 70
+                          ? 'text-[#16A34A]'
+                          : (currentResult.domainAnalysis.reputationScore ?? 0) >= 40
+                          ? 'text-[#B45309]'
+                          : 'text-[#DC2626]'
+                      }`}
+                    >
+                      {currentResult.domainAnalysis.reputationScore ?? Math.max(0, 100 - currentResult.riskScore)} / 100
+                    </span>
                   </div>
                 </div>
               </div>

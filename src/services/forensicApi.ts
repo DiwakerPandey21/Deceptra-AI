@@ -27,7 +27,10 @@ export interface DashboardMetricsResponse {
     authenticCount: number;
   };
   isLiveBackend: boolean;
+  modules?: Record<string, string>;
 }
+
+export type EngineSource = 'python_ml' | 'supabase_edge' | 'demo_preset';
 
 export const isLiveApiConfigured = (): boolean => Boolean(API_BASE_URL || IS_SUPABASE_CONFIGURED);
 
@@ -128,7 +131,9 @@ export async function analyzeMediaFile(
   file: File,
   mediaType: MediaType,
   sha256Hash: string
-): Promise<{ result: AnalysisResult; fromLiveApi: boolean }> {
+): Promise<{ result: AnalysisResult; fromLiveApi: boolean; engineSource: EngineSource }> {
+  let comingSoonFallback: AnalysisResult | null = null;
+
   if (API_BASE_URL) {
     try {
       const formData = new FormData();
@@ -143,7 +148,11 @@ export async function analyzeMediaFile(
 
       if (res.ok) {
         const result: AnalysisResult = await res.json();
-        return { result, fromLiveApi: true };
+        if (result.comingSoon) {
+          comingSoonFallback = result;
+        } else {
+          return { result: { ...result, engineSource: 'python_ml' }, fromLiveApi: true, engineSource: 'python_ml' };
+        }
       }
     } catch {
       // Fall through cleanly
@@ -173,11 +182,15 @@ export async function analyzeMediaFile(
 
       if (res.ok) {
         const result: AnalysisResult = await res.json();
-        return { result, fromLiveApi: true };
+        return { result: { ...result, engineSource: 'supabase_edge' }, fromLiveApi: true, engineSource: 'supabase_edge' };
       }
     } catch {
       // Fallback to labeled simulation if network call fails
     }
+  }
+
+  if (comingSoonFallback) {
+    return { result: comingSoonFallback, fromLiveApi: true, engineSource: 'python_ml' };
   }
 
   const basePreset =
@@ -190,11 +203,13 @@ export async function analyzeMediaFile(
   return {
     result: {
       ...basePreset,
+      engineSource: 'demo_preset',
       filename: file.name,
       fileSize: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
       timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC'
     },
-    fromLiveApi: false
+    fromLiveApi: false,
+    engineSource: 'demo_preset'
   };
 }
 
@@ -204,7 +219,7 @@ export async function analyzeMediaFile(
 export async function analyzeScamPayload(
   channel: 'sms' | 'email' | 'chat' | 'url',
   inputText: string
-): Promise<{ result: ScamAnalysisResult; fromLiveApi: boolean }> {
+): Promise<{ result: ScamAnalysisResult; fromLiveApi: boolean; engineSource: EngineSource }> {
   if (API_BASE_URL) {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/analyze/scam`, {
@@ -215,7 +230,7 @@ export async function analyzeScamPayload(
 
       if (res.ok) {
         const result: ScamAnalysisResult = await res.json();
-        return { result, fromLiveApi: true };
+        return { result: { ...result, engineSource: 'python_ml' }, fromLiveApi: true, engineSource: 'python_ml' };
       }
     } catch {
       // Fall through cleanly
@@ -237,7 +252,7 @@ export async function analyzeScamPayload(
 
       if (res.ok) {
         const result: ScamAnalysisResult = await res.json();
-        return { result, fromLiveApi: true };
+        return { result: { ...result, engineSource: 'supabase_edge' }, fromLiveApi: true, engineSource: 'supabase_edge' };
       }
     } catch {
       // Fallback cleanly
@@ -256,10 +271,12 @@ export async function analyzeScamPayload(
   return {
     result: {
       ...preset,
+      engineSource: 'demo_preset',
       inputText: inputText || preset.inputText,
       timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC'
     },
-    fromLiveApi: false
+    fromLiveApi: false,
+    engineSource: 'demo_preset'
   };
 }
 

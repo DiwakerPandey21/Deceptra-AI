@@ -16,8 +16,19 @@ dist-ssr
 # Secrets & Local Environment
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
 *.local
+
+# Python & ML Backend
+.venv
+**/.venv
+__pycache__
+**/__pycache__
+*.py[cod]
+ml-backend/url_detection/datasets/raw/api_cache.json
 
 # HyperFrames Build Caches & Large Raw Audio Intermediates
 .hyperframes

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: deceptra-ai-ml-backend
+    runtime: docker
+    dockerfilePath: ./ml-backend/Dockerfile
+    dockerContext: ./ml-backend
+    plan: standard
+    healthCheckPath: /health
+    envVars:
+      - key: VIRUSTOTAL_API_KEY
+        sync: false
+      - key: URLHAUS_AUTH_KEY
+        sync: false
+      - key: SIGHTENGINE_API_USER
+        sync: false
+      - key: SIGHTENGINE_API_SECRET
+        sync: false

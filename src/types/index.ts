@@ -29,6 +29,8 @@ export interface ForensicArtifact {
 
 export interface AnalysisResult {
   id: string;
+  engineSource?: string;
+  comingSoon?: boolean;
   filename: string;
   fileSize: string;
   timestamp: string;
@@ -54,6 +56,7 @@ export interface AnalysisResult {
 
 export interface ScamAnalysisResult {
   id: string;
+  engineSource?: string;
   channel: 'sms' | 'email' | 'chat' | 'url';
   targetEntity?: string;
   timestamp: string;

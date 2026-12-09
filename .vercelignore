@@ -1,0 +1,7 @@
+# Exclude Python ML backend and video production assets from Vercel frontend deploys
+ml-backend/
+launch-video/
+.venv/
+**/.venv/
+**/__pycache__/
+*.py[cod]

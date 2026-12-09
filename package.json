@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:ml": "ml-backend\\.venv\\Scripts\\python.exe -m uvicorn backend.main:app --app-dir ml-backend --host 127.0.0.1 --port 8000",
+    "dev:full": "powershell -NoProfile -ExecutionPolicy Bypass -File start-local-ml.ps1",
     "build": "tsc -b && vite build",
     "lint": "oxlint src",
     "preview": "vite preview",

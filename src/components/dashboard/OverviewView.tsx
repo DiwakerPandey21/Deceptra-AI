@@ -50,23 +50,59 @@ export const OverviewView: React.FC = () => {
     };
   }, [user?.id]);
 
-  const savedFlaggedCount = userCases.filter((c) => c.riskLevel === 'critical' || c.riskLevel === 'high').length;
-  const savedScamCount = userCases.filter((c) => c.modality === 'scam').length;
-  const savedAuthCount = userCases.filter((c) => c.authenticityScore > 50).length;
+  const savedFlaggedCount = userCases.filter(
+    (c) => c.modality !== 'scam' && (c.riskLevel === 'critical' || c.riskLevel === 'high')
+  ).length;
+  const savedModerateCount = userCases.filter((c) => c.riskLevel === 'moderate').length;
+  const savedScamCount = userCases.filter(
+    (c) => c.modality === 'scam' && (c.riskLevel === 'critical' || c.riskLevel === 'high')
+  ).length;
+  const savedAuthCount = userCases.filter((c) => c.riskLevel === 'low').length;
 
   const isLive = metrics?.isLiveBackend ?? false;
-  const totalScans = isLive
-    ? (metrics?.totalScans ?? 0)
+  const liveHasModules = Boolean(metrics?.modules);
+  const mergeVaultWithFreshMl = isLive && (metrics?.totalScans ?? 0) === 0 && userCases.length > 0;
+  const totalScans = mergeVaultWithFreshMl
+    ? userCases.length
+    : isLive
+    ? (metrics?.totalScans ?? 0) + userCases.length
     : (metrics?.totalScans ?? 0) + userCases.length;
-  const deepfakesDetected = isLive
-    ? (metrics?.deepfakesDetected ?? 0)
+  const deepfakesDetected = mergeVaultWithFreshMl
+    ? savedFlaggedCount
     : (metrics?.deepfakesDetected ?? 0) + savedFlaggedCount;
-  const suspiciousMessages = isLive
-    ? (metrics?.suspiciousMessages ?? 0)
+  const suspiciousMessages = mergeVaultWithFreshMl
+    ? savedScamCount
     : (metrics?.suspiciousMessages ?? 0) + savedScamCount;
-  const authenticMedia = isLive
-    ? (metrics?.authenticMedia ?? 0)
+  const authenticMedia = mergeVaultWithFreshMl
+    ? savedAuthCount
     : (metrics?.authenticMedia ?? 0) + savedAuthCount;
+
+  const combinedHighCrit = mergeVaultWithFreshMl
+    ? savedFlaggedCount + savedScamCount
+    : (metrics?.riskDistribution.criticalHighCount ?? deepfakesDetected);
+  const combinedModerate = mergeVaultWithFreshMl
+    ? savedModerateCount
+    : (metrics?.riskDistribution.moderateCount ?? 0);
+  const combinedAuth = mergeVaultWithFreshMl
+    ? savedAuthCount
+    : (metrics?.riskDistribution.authenticCount ?? authenticMedia);
+  const denom = Math.max(1, combinedHighCrit + combinedModerate + combinedAuth);
+  const criticalHighPercent = mergeVaultWithFreshMl
+    ? Math.round((combinedHighCrit / denom) * 1000) / 10
+    : (metrics?.riskDistribution.criticalHighPercent ?? 0);
+  const moderatePercent = mergeVaultWithFreshMl
+    ? Math.round((combinedModerate / denom) * 1000) / 10
+    : (metrics?.riskDistribution.moderatePercent ?? 0);
+  const authenticPercent = mergeVaultWithFreshMl
+    ? Math.round((combinedAuth / denom) * 1000) / 10
+    : (metrics?.riskDistribution.authenticPercent ?? 0);
+
+  const activeMlLabels = metrics?.modules
+    ? Object.entries(metrics.modules)
+        .filter(([, state]) => state === 'available')
+        .map(([k]) => k.toUpperCase())
+        .join(' • ')
+    : '';
 
   const dailySeries = metrics?.dailyIngestion ?? [];
   const peakDailyCount = dailySeries.reduce((max, pt) => Math.max(max, pt.auth + pt.flag), 0);
@@ -90,7 +126,9 @@ export const OverviewView: React.FC = () => {
           <div className="flex items-center gap-2 font-bold">
             <Info className="w-4 h-4 shrink-0" />
             <span>
-              {isLive
+              {liveHasModules
+                ? `PYTHON ML BACKEND CONNECTED (${activeMlLabels || 'ACTIVE'}) • ${userCases.length} VAULT SCAN(S)`
+                : isLive
                 ? 'CONNECTED TO LIVE DATA SCIENCE INFERENCE API'
                 : schemaPending
                 ? 'ACCOUNT CACHE ACTIVE • RUN SQL MIGRATION FOR SUPABASE STORAGE/DB SYNC'
@@ -98,7 +136,9 @@ export const OverviewView: React.FC = () => {
             </span>
           </div>
           <span className="text-[11px] font-semibold">
-            {isLive
+            {liveHasModules
+              ? 'FASTAPI + SUPABASE HYBRID'
+              : isLive
               ? 'LIVE TELEMETRY STREAM'
               : schemaPending
               ? 'FILE: supabase/migrations/202611270001_forensic_cases_storage.sql'
@@ -248,24 +288,24 @@ export const OverviewView: React.FC = () => {
                 {
                   key: 'critical',
                   label: 'Critical / High Risk',
-                  percent: metrics?.riskDistribution.criticalHighPercent ?? 0,
-                  count: metrics?.riskDistribution.criticalHighCount ?? deepfakesDetected,
+                  percent: criticalHighPercent,
+                  count: combinedHighCrit,
                   color: '#DC2626',
                   badgeTextColor: '#DC2626'
                 },
                 {
                   key: 'moderate',
                   label: 'Moderate / Ambiguous',
-                  percent: metrics?.riskDistribution.moderatePercent ?? 0,
-                  count: metrics?.riskDistribution.moderateCount ?? suspiciousMessages,
+                  percent: moderatePercent,
+                  count: combinedModerate,
                   color: '#F08A24',
                   badgeTextColor: '#B45309'
                 },
                 {
                   key: 'authentic',
                   label: 'Authentic Verified',
-                  percent: metrics?.riskDistribution.authenticPercent ?? 0,
-                  count: metrics?.riskDistribution.authenticCount ?? authenticMedia,
+                  percent: authenticPercent,
+                  count: combinedAuth,
                   color: '#16A34A',
                   badgeTextColor: '#15803D'
                 }

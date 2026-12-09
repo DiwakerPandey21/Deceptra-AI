@@ -150,7 +150,7 @@ export const MediaAnalysisView: React.FC = () => {
       setAnalysisPhase('03/04: Archiving Encrypted Media & Running Forensic Core...');
     }, 560);
 
-    const { result, fromLiveApi } = await analyzeMediaFile(file, inferredTab, computedHash);
+    const { result, fromLiveApi, engineSource } = await analyzeMediaFile(file, inferredTab, computedHash);
     let syncedCloud = false;
     if (user?.id) {
       const saved = await saveMediaScanSubmission({
@@ -167,14 +167,21 @@ export const MediaAnalysisView: React.FC = () => {
       setSearchParams({ case: saved.savedCase.id }, { replace: true });
     }
 
+    const sourceTag =
+      engineSource === 'python_ml'
+        ? 'Python ML API'
+        : engineSource === 'supabase_edge'
+        ? 'Supabase Edge'
+        : 'Demo fallback';
+
     setTimeout(() => {
       setAnalysisProgress(100);
       setIsAnalyzing(false);
       setCurrentResult(result);
       showToast(
         syncedCloud
-          ? `${fromLiveApi ? 'Live scan' : 'Forensic scan'} complete & stored in Supabase Storage.`
-          : 'Forensic scan complete & saved to your session vault.',
+          ? `${fromLiveApi ? `${sourceTag} scan` : 'Forensic scan'} complete & stored in Supabase Storage.`
+          : `${sourceTag} scan complete & saved to your session vault.`,
         'success'
       );
     }, 780);
@@ -452,6 +459,15 @@ export const MediaAnalysisView: React.FC = () => {
                     pulse={currentResult.riskLevel !== 'low'}
                   />
                   <span className="text-xs font-mono text-[#6E716A]">CASE: {currentResult.id}</span>
+                  {currentResult.engineSource && (
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] bg-[#141513] text-[#D4FA37] border border-[#141513]">
+                      {currentResult.engineSource === 'python_ml'
+                        ? 'PYTHON ML API'
+                        : currentResult.engineSource === 'supabase_edge'
+                        ? 'SUPABASE EDGE ENGINE'
+                        : 'DEMO PRESET'}
+                    </span>
+                  )}
                   {cloudSyncStatus !== 'idle' && (
                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[2px] bg-[#D4FA37] text-[#141513] border border-[#141513]">
                       {cloudSyncStatus === 'cloud' ? 'SUPABASE VAULT SYNCED' : 'ACCOUNT CACHE SAVED'}
@@ -607,10 +623,18 @@ export const MediaAnalysisView: React.FC = () => {
 
                 {currentResult.mediaType === 'audio' && (
                   <div className="w-full max-w-xl space-y-5 bg-white/85 backdrop-blur-md p-6 rounded-[6px] border border-[#141513]">
-                    <div className="flex items-center justify-between text-xs font-mono text-[#5C5F58]">
+                    <div className="flex items-center justify-between gap-2 text-xs font-mono text-[#5C5F58]">
                       <span className="font-bold text-[#141513]">REAL-TIME ACOUSTIC SPECTROGRAM</span>
-                      <span className="bg-[#FEE2E2] text-[#991B1B] px-2 py-0.5 font-bold rounded-[2px]">
-                        JITTER: 0.002% (CLONE)
+                      <span
+                        className={`px-2 py-0.5 font-bold rounded-[2px] ${
+                          currentResult.riskLevel === 'low'
+                            ? 'bg-[#DCFCE7] text-[#166534]'
+                            : currentResult.riskLevel === 'moderate'
+                            ? 'bg-[#FEF3C7] text-[#92400E]'
+                            : 'bg-[#FEE2E2] text-[#991B1B]'
+                        }`}
+                      >
+                        {currentResult.modalityFindings[0]?.metric || 'ACOUSTIC TELEMETRY'}
                       </span>
                     </div>
 
@@ -655,25 +679,50 @@ export const MediaAnalysisView: React.FC = () => {
                         <video src={mediaPreviewUrl} controls className="w-full max-h-56 object-contain" />
                       </div>
                     )}
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="font-bold text-[#141513]">INTER-FRAME OPTICAL FLOW CONTINUITY</span>
-                      <span className="bg-[#D4FA37] text-[#141513] px-2 py-0.5 font-bold">76 FRAMES FLAGGED</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                      <span className="font-bold text-[#141513]">
+                        {currentResult.engineSource === 'python_ml'
+                          ? 'FRAME-LEVEL MOBILENETV2 + HAAR FACE PIPELINE'
+                          : 'INTER-FRAME OPTICAL FLOW CONTINUITY'}
+                      </span>
+                      <span className="bg-[#D4FA37] text-[#141513] px-2 py-0.5 font-bold">
+                        {currentResult.modalityFindings[0]?.metric || 'VIDEO TELEMETRY'}
+                      </span>
                     </div>
-                    <div className="h-11 bg-[#F7F7F4] rounded-[4px] border border-[#141513] flex overflow-hidden">
-                      <div className="w-[20%] bg-[#EFEFE9] flex items-center justify-center text-[10px] font-mono text-[#5C5F58]">
-                        FR 00-41
+                    {currentResult.engineSource === 'python_ml' ? (
+                      <div className="grid grid-cols-2 gap-2.5 text-[11px] font-mono">
+                        {(currentResult.artifacts.length > 0
+                          ? currentResult.artifacts
+                          : [
+                              { label: 'Model', value: 'MobileNetV2 Frame CNN' },
+                              { label: 'Verdict', value: currentResult.verdict }
+                            ]
+                        ).map((art, i) => (
+                          <div key={i} className="p-2.5 rounded-[4px] bg-[#F7F7F4] border border-[#141513]">
+                            <span className="text-[10px] text-[#5C5F58] block uppercase">{art.label}</span>
+                            <span className="text-[#141513] font-bold">{art.value}</span>
+                          </div>
+                        ))}
                       </div>
-                      <div className="w-[45%] bg-[#D4FA37] border-x border-[#141513] flex items-center justify-center text-[10px] font-mono text-[#141513] font-bold">
-                        WARPING DETECTED (FR 42-118)
-                      </div>
-                      <div className="w-[35%] bg-[#EFEFE9] flex items-center justify-center text-[10px] font-mono text-[#5C5F58]">
-                        FR 119-180
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#5C5F58]">
-                      <span>AV LIP-SYNC LAG: +140ms</span>
-                      <span>EYE SACCADES: ANOMALOUS</span>
-                    </div>
+                    ) : (
+                      <>
+                        <div className="h-11 bg-[#F7F7F4] rounded-[4px] border border-[#141513] flex overflow-hidden">
+                          <div className="w-[20%] bg-[#EFEFE9] flex items-center justify-center text-[10px] font-mono text-[#5C5F58]">
+                            FR 00-41
+                          </div>
+                          <div className="w-[45%] bg-[#D4FA37] border-x border-[#141513] flex items-center justify-center text-[10px] font-mono text-[#141513] font-bold">
+                            WARPING DETECTED (FR 42-118)
+                          </div>
+                          <div className="w-[35%] bg-[#EFEFE9] flex items-center justify-center text-[10px] font-mono text-[#5C5F58]">
+                            FR 119-180
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-mono text-[#5C5F58]">
+                          <span>AV LIP-SYNC LAG: +140ms</span>
+                          <span>EYE SACCADES: ANOMALOUS</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
